@@ -25,6 +25,7 @@ module retry_buffer #(
 
     input  wire                   tlp_sending,
     output reg                    tlp_scheduled,
+    output reg                    tlp_sent,
     output wire  [DATA_WIDTH-1:0] tlp_out_data,
     output wire  [DATA_BYTES-1:0] tlp_out_data_k
 );
@@ -192,10 +193,12 @@ module retry_buffer #(
             read_cnt      <= 0;
             word_cnt      <= 0;
             tlp_scheduled <= 1'b0;
+            tlp_sent      <= 1'b0;
             lcrc_reg      <= {LFSR_WIDTH{1'b0}};
             crc_state     <= {LFSR_WIDTH{1'b1}};
             last_half_reg <= 1'b0;
         end else begin
+            tlp_sent <= 1'b0;
             case (state)
 
                 IDLE: begin
@@ -262,6 +265,7 @@ module retry_buffer #(
                 SEND_TLP: begin
                     if (read_cnt == word_cnt - 1) begin
                         tlp_scheduled <= 1'b0;
+                        tlp_sent      <= 1'b1;
                         read_cnt      <= 0;
                         state         <= TLP_SENT;
                     end else begin
@@ -282,6 +286,7 @@ module retry_buffer #(
                         state     <= IDLE;
                     // Retransmit the packet
                     // TODO: Add a counter for the retransmission
+                    // What to do then -> retrain?
                     end else if (retransmit_flag) begin
                         read_ptr  <= 0;
                         state     <= PRE_WRITE;

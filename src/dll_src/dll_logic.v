@@ -10,7 +10,8 @@ module dll_logic #
     parameter INIT_NPD      = 12'd1,
     parameter INIT_CPLH     = 8'd0,
     parameter INIT_CPLD     = 12'd0,
-    parameter RETRY_ADDR_WIDTH = 9
+    parameter RETRY_ADDR_WIDTH = 9,
+    parameter REPLAY_TIMEOUT_NS = 4992
 )
 (
     input  wire                         phy_clk, // Clock from Physical layer
@@ -49,10 +50,12 @@ module dll_logic #
     output wire                   [1:0] tl_rx_packet_type, // Received packet type
     output wire                         tl_rx_dllp_valid, // DLLP RX valid flag
 
-    output wire                   [2:0] o_DL_State // DL state of VC0 (debug)
+    output wire                   [2:0] o_DL_State, // DL state of VC0 (debug)
+    output wire                         phy_retrain
 );
 
     wire [2:0] vc_state [0:NUMBER_OF_VIRTUAL_CHANNELS-1];
+    wire [NUMBER_OF_VIRTUAL_CHANNELS-1:0] vc_retrain;
 
     generate
         genvar i;
@@ -66,7 +69,8 @@ module dll_logic #
                 .INIT_NPD(INIT_NPD),
                 .INIT_CPLH(INIT_CPLH),
                 .INIT_CPLD(INIT_CPLD),
-                .RETRY_ADDR_WIDTH(RETRY_ADDR_WIDTH)
+                .RETRY_ADDR_WIDTH(RETRY_ADDR_WIDTH),
+                .REPLAY_TIMEOUT_NS(REPLAY_TIMEOUT_NS)
             ) vc_inst (
                 .clk(phy_clk),
                 .reset(phy_reset),
@@ -104,12 +108,14 @@ module dll_logic #
                 .rx_tlp_valid(tl_rx_tlp_valid),
                 .rx_tlp_first(tl_rx_tlp_first),
                 .rx_tlp_last(tl_rx_tlp_last),
-                .o_fsm_state(vc_state[i])
+                .o_fsm_state(vc_state[i]),
+                .retrain(vc_retrain[i])
             );
         end
     endgenerate
 
     assign o_DL_State = vc_state[0];
+    assign phy_retrain = |vc_retrain;
 
     // TODO: Add arbiter logic for multiple virtual channels
 

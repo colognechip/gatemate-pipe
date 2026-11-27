@@ -52,7 +52,7 @@ module virtual_channel_tx #
     output reg                          retry_buffer_empty,
     output reg                          retry_buffer_full,
     //output reg                          dllp_sent,
-    //output reg                          tlp_sent,
+    output wire                         tlp_sent,
     output reg         [DATA_WIDTH-1:0] tx_data,
     output reg         [DATA_BYTES-1:0] tx_data_k
 );
@@ -320,6 +320,7 @@ module virtual_channel_tx #
         .tlp_sending(tlp_sending),
         // TLP is scheduled to be sent, stay asserting until the last word is sent
         .tlp_scheduled(tlp_scheduled),
+        .tlp_sent(tlp_sent),
         .tlp_out_data(tlp_tx_data),
         .tlp_out_data_k(tlp_tx_data_k)
     );

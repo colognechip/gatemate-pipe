@@ -22,6 +22,7 @@ module ccfpga_LTSSM_logic #(
    input wire   [DATA_BYTES-1:0] i_RxDataK,      // Rx K Data
    input wire   [DATA_WIDTH-1:0] i_TxData,       // Tx Data
    input wire   [DATA_BYTES-1:0] i_TxDataK,      // Tx K Data
+   input wire                    i_Retrain,
 
    output wire             [1:0] o_PowerDown,    // Power states
    output wire                   o_TxDetectRx,   // Receiver Detection (P1)/Loopback (P0)
@@ -249,6 +250,7 @@ module ccfpga_LTSSM_logic #(
       .i_RxElecIdle                 ( i_RxElecIdle     ),              // Electrical Idle at Receiver
       .s_link_detected              ( s_link_detected  ),              // Link Detected
       .s_lane_detected              ( s_lane_detected  ),              // Lane Detected
+      .i_Retrain                    ( i_Retrain        ),
 
       .o_TxDetectRx                 ( o_TxDetectRx   ),                // Receiver Detection (P1)/Loopback (P0)
       .o_TxElecIdle                 ( o_TxElecIdle   ),                // Electrical Idle

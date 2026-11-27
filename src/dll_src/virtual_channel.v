@@ -9,7 +9,8 @@ module virtual_channel #
     parameter INIT_NPD      = 12'd1,
     parameter INIT_CPLH     = 8'd0,
     parameter INIT_CPLD     = 12'd0,
-    parameter RETRY_ADDR_WIDTH = 9
+    parameter RETRY_ADDR_WIDTH = 9,
+    parameter REPLAY_TIMEOUT_NS = 4992
 )
 (
     input  wire                         clk,
@@ -48,7 +49,8 @@ module virtual_channel #
     output reg                          rx_tlp_valid,
     output reg                          rx_tlp_first,
     output reg                          rx_tlp_last,
-    output wire                   [2:0] o_fsm_state
+    output wire                   [2:0] o_fsm_state,
+    output reg                          retrain
 );
     // FSM
     wire initfc1_en;
@@ -118,8 +120,14 @@ module virtual_channel #
     localparam CYCLE_TIME     = DATA_BYTES == 8 ? 32 : DATA_BYTES == 4 ? 16 : DATA_BYTES == 2 ? 8 : DATA_BYTES == 1 ? 4 : 0; // in ns
     localparam INIT_CYCLE_CNT = 34000 / CYCLE_TIME - 1; // 34us in terms of cycles
     localparam UPDATEFC_CYCLE_CNT = 30000 / CYCLE_TIME - 1; // 30us in terms of cycles
+    localparam REPLAY_CYCLE_CNT = REPLAY_TIMEOUT_NS / CYCLE_TIME - 1;
     wire       init_counter_flag;
     wire       updatefc_counter_flag;
+    wire       tlp_sent;
+    wire       ack_valid = ack_received_flag && (acknak_seq_num - ACKD_SEQ) != 12'b0 && (acknak_seq_num - ACKD_SEQ) <= 12'd2048;
+    reg        replay_timer_running;
+    wire       replay_timeout;
+    reg  [1:0] REPLAY_NUM;
     reg        initfc1;
     reg        initfc2;
     reg  [2:0] fsm_state_d;
@@ -312,7 +320,7 @@ module virtual_channel #
             tlp_released_flag       <= 1'b0;
             tlp_retransmit_flag     <= 1'b0;
         end else if (ack_received_flag) begin
-            if ((acknak_seq_num - ACKD_SEQ) != 12'b0 && (acknak_seq_num - ACKD_SEQ) <= 12'd2048) begin
+            if (ack_valid) begin
                 ACKD_SEQ <= acknak_seq_num; // Update acknowledged sequence number
                 tlp_released_flag   <= 1'b1;
                 tlp_retransmit_flag <= 1'b0;
@@ -321,12 +329,53 @@ module virtual_channel #
                 tlp_retransmit_flag <= 1'b0;
             end
             // TODO: What if wrong ACK is received? Should we ignore it or trigger a NAK?
-        end else if (nak_received_flag) begin
+        end else if (nak_received_flag || replay_timeout) begin
             tlp_released_flag       <= 1'b0;
             tlp_retransmit_flag     <= 1'b1;
         end else begin
             tlp_released_flag       <= 1'b0;
             tlp_retransmit_flag     <= 1'b0;
+        end
+    end
+
+    always @(posedge clk or posedge reset) begin
+        if (reset) begin
+            replay_timer_running <= 1'b0;
+        end else if (link_inactive) begin
+            replay_timer_running <= 1'b0;
+        end else if (tlp_sent) begin
+            replay_timer_running <= 1'b1;
+        end else if (ack_valid) begin
+            replay_timer_running <= 1'b0;
+        end
+    end
+
+    dll_clk_counter #(
+        .BIT_WIDTH(14)
+    ) replay_timer_inst (
+        .i_clk(clk),
+        .i_reset(reset),
+        .i_clear(!replay_timer_running || tlp_sent),
+        .max_count(REPLAY_CYCLE_CNT),
+        .o_flag(replay_timeout)
+    );
+
+    always @(posedge clk or posedge reset) begin
+        if (reset) begin
+            REPLAY_NUM <= 2'b00;
+            retrain    <= 1'b0;
+        end else if (link_inactive) begin
+            REPLAY_NUM <= 2'b00;
+            retrain    <= 1'b0;
+        end else begin
+            retrain <= 1'b0;
+            if (ack_valid) begin
+                REPLAY_NUM <= 2'b00;
+            end else if (tlp_sent && replay_timer_running) begin
+                REPLAY_NUM <= REPLAY_NUM + 1'b1;
+                if (REPLAY_NUM == 2'b11)
+                    retrain <= 1'b1;
+            end
         end
     end
 
@@ -417,7 +466,7 @@ module virtual_channel #
         .retry_buffer_empty(retry_buffer_empty),
         .retry_buffer_full(retry_buffer_full),
         //.dllp_sent(dllp_sent),
-        //.tlp_sent(tlp_sent),
+        .tlp_sent(tlp_sent),
         .tx_data(txdata),
         .tx_data_k(txdatak)
     );

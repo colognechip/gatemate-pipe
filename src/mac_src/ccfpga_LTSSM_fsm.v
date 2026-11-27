@@ -24,6 +24,7 @@ module ccfpga_LTSSM_fsm #(
    input wire                    i_RxElecIdle,                // Electrical Idle at Receiver
    input wire                    s_link_detected,               // Link number Detected
    input wire                    s_lane_detected,               // Lane number Detected
+   input wire                    i_Retrain,
 
    output reg                   o_TxDetectRx,                 // Receiver Detection (P1)/Loopback (P0)
    output reg                   o_TxElecIdle,                 // Electrical Idle
@@ -202,7 +203,7 @@ module ccfpga_LTSSM_fsm #(
             s_next_state = L0;
          end
          L0 : begin
-            if ( s_rx_flag == 1'b1 )
+            if ( s_rx_flag == 1'b1 || i_Retrain == 1'b1 )
                s_next_state = PRE_RECOVERY_RCVRLOCK;
          end
          PRE_RECOVERY_RCVRLOCK : begin
