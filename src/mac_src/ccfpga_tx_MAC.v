@@ -41,14 +41,13 @@ module ccfpga_tx_MAC #(
    output wire                 sending_data,                 // Sending Data indication
    output wire                 sending_SKP,                  // Sending SKP indication
 
-   output reg [DATA_WIDTH-1:0] txdata_reg,                   // Data to be transmitted
-   output reg [DATA_BYTES-1:0] txdatak_reg                   // Data K to be transmitted
+   output wire [DATA_WIDTH-1:0] txdata_reg,                   // Data to be transmitted
+   output wire [DATA_BYTES-1:0] txdatak_reg                   // Data K to be transmitted
 );
 
-   wire                    OS_sent;       // Ordered Set sent indication
-   wire                    IDLE_sent;     // IDLE sent indication
-   wire                    SKP_in_queue;  // SKP Ordered Set scheduled in queue
-   wire                    sending_IDLE;  // Sending IDLE indication
+   wire                    OS_sent;
+   wire                    IDLE_sent;
+   wire                    data_valid;
 
 // Transmitter counter
    ccfpga_tx_count #(
@@ -71,49 +70,6 @@ module ccfpga_tx_MAC #(
       .polling_active_count_maxed( s_polling_active_tx_flag      )
    );
 
-// Sending modules
-   // Send OS module
-   wire [DATA_WIDTH-1:0]    txdata_OS;
-   wire [DATA_BYTES-1:0]    txdatak_OS;
-
-   ccfpga_send_OS #(
-   .PATTERN_WIDTH   ( PATTERN_WIDTH   ),
-   .DATA_BYTES      ( DATA_BYTES      )
-   ) send_OS_inst (
-   .clk             ( clk             ),
-   .send_OS_trigger ( send_OS_trigger ),
-   .reset           ( reset           ),
-   .received_Link   ( expected_Link   ),
-   .received_Lane   ( expected_Lane   ),
-   .received_Ctrl   ( expected_Ctrl   ),
-   .OS_type         ( OS_type         ), // 0:TS1, 1:TS2
-   .SKP_in_queue    ( SKP_in_queue    ),
-
-   .txdata          ( txdata_OS       ),
-   .txdatak         ( txdatak_OS      ),
-   .OS_sent         ( OS_sent         ),
-   .sending_OS      ( sending_OS      )
-   );
-
-   // Send IDLE module
-   wire [DATA_WIDTH-1:0]    txdata_IDLE;
-   wire [DATA_BYTES-1:0]    txdatak_IDLE;
-
-   ccfpga_send_IDLE #(
-   .IDLE_WIDTH        ( 8                 ),
-   .DATA_WIDTH        ( DATA_WIDTH        )
-   ) send_IDLE_inst (
-   .clk               ( clk               ),
-   .send_IDLE_trigger ( send_IDLE_trigger ),
-   .reset             ( reset             ),
-   .SKP_in_queue      ( SKP_in_queue      ),
-
-   .txdata            ( txdata_IDLE       ),
-   .txdatak           ( txdatak_IDLE      ),
-   .IDLE_sent         ( IDLE_sent         ),
-   .sending_IDLE      ( sending_IDLE      )
-   );
-
    // Send Data
    wire [DATA_WIDTH-1:0]    txdata_DLL;
    wire [DATA_BYTES-1:0]    txdatak_DLL;
@@ -129,50 +85,34 @@ module ccfpga_tx_MAC #(
 
    .txdata          ( txdata_DLL   ),
    .txdatak         ( txdatak_DLL  ),
-   .sending_data    ( sending_data )
+   .sending_data    ( data_valid   )
    );
 
-   // SKP Generator
-   wire [DATA_WIDTH-1:0]    txdata_SKP;
-   wire [DATA_BYTES-1:0]    txdatak_SKP;
+   ccfpga_tx_scheduler #(
+   .PATTERN_WIDTH     ( PATTERN_WIDTH     ),
+   .SKP_WIDTH         ( 32                ),
+   .DATA_BYTES        ( DATA_BYTES        )
+   ) tx_scheduler_inst (
+   .clk               ( clk               ),
+   .reset             ( reset             ),
+   .send_OS_trigger   ( send_OS_trigger   ),
+   .send_IDLE_trigger ( send_IDLE_trigger ),
+   .OS_type           ( OS_type           ),
+   .received_Link     ( expected_Link     ),
+   .received_Lane     ( expected_Lane     ),
+   .received_Ctrl     ( expected_Ctrl     ),
+   .data_valid        ( data_valid        ),
+   .data              ( txdata_DLL        ),
+   .datak             ( txdatak_DLL       ),
 
-   ccfpga_SKP_generator #(
-   .SKP_WIDTH       ( 32                ),
-   .DATA_BYTES      ( DATA_BYTES        )
-   )  SKP_generator_inst (
-   .clk             ( clk               ),
-   .reset           ( reset             ),
-   .sending_data    ( sending_data      ),
-   .sending_OS      ( sending_OS        ),
-   .sending_IDLE    ( sending_IDLE      ),
-
-   .SKP_in_queue    ( SKP_in_queue      ),
-   .txdata          ( txdata_SKP        ),
-   .txdatak         ( txdatak_SKP       ),
-   .sending_SKP     ( sending_SKP       )
+   .txdata_reg        ( txdata_reg        ),
+   .txdatak_reg       ( txdatak_reg       ),
+   .txdata_is_OS      ( sending_OS        ),
+   .txdata_is_SKP     ( sending_SKP       ),
+   .txdata_is_IDLE    (                   ),
+   .txdata_is_data    ( sending_data      ),
+   .OS_sent           ( OS_sent           ),
+   .IDLE_sent         ( IDLE_sent         )
    );
-
-   // Transmitted data multiplexer
-   always @(posedge clk or posedge reset) begin
-      if ( reset ) begin
-         txdata_reg  <= {DATA_WIDTH{1'b0}};
-         txdatak_reg <= {DATA_BYTES{1'b0}};
-      end else if ( sending_data ) begin
-         txdata_reg  <= txdata_DLL;
-         txdatak_reg <= txdatak_DLL;
-      end else if ( sending_OS ) begin
-         txdata_reg  <= txdata_OS;
-         txdatak_reg <= txdatak_OS;
-      end else if ( sending_IDLE ) begin
-         txdata_reg  <= txdata_IDLE;
-         txdatak_reg <= txdatak_IDLE;
-      end else if ( sending_SKP ) begin
-         txdata_reg  <= txdata_SKP;
-         txdatak_reg <= txdatak_SKP;
-      end else begin
-         txdata_reg  <= {DATA_WIDTH{1'b0}};
-         txdatak_reg <= {DATA_BYTES{1'b0}};
-      end
-   end
 
 endmodule
